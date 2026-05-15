@@ -1,0 +1,13 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* base simple */
+body {
+  background-color: #f9fafb;
+  color: #111827;
+  font-family: system-ui, sans-serif;
+}
+* {
+  transition: all 0.2s ease;
+}
