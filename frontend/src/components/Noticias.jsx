@@ -2,11 +2,18 @@ import { useEffect, useState, useCallback } from "react";
 import {
   FiPlus, FiEdit2, FiTrash2, FiEye, FiEyeOff,
   FiSearch, FiRefreshCw, FiCalendar, FiFilter,
-  FiChevronLeft, FiChevronRight, FiX, FiSave, FiGlobe
+  FiChevronLeft, FiChevronRight, FiX, FiSave, FiGlobe,
+  FiVideo, FiYoutube
 } from "react-icons/fi";
 import api from "../api/api";
 
 const ESTADOS = ["todos", "borrador", "publicado", "despublicado"];
+
+// Valida que el string sea una URL de YouTube
+function esUrlYoutubeValida(url) {
+  if (!url || !url.trim()) return true; // opcional → vacío es válido
+  return /^(https?:\/\/)?(www\.)?(youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)[\w-]+/i.test(url.trim());
+}
 
 export default function Noticias() {
   const [data, setData] = useState([]);
@@ -31,6 +38,7 @@ export default function Noticias() {
     contenido: "",
     pais_id: 1,
     imagen_principal_url: "",
+    video_url: "",
     estado: "borrador"
   });
   const itemsPerPage = 10;
@@ -62,11 +70,24 @@ export default function Noticias() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+
+    // Validar URL de YouTube si se ingresó
+    if (formData.video_url && !esUrlYoutubeValida(formData.video_url)) {
+      alert("El enlace del video no parece ser de YouTube. Verifica el formato (ej: https://youtu.be/abc123 o https://youtube.com/watch?v=abc123).");
+      return;
+    }
+
     try {
+      // Si video_url está vacío, enviar null para no guardar string vacío
+      const payload = {
+        ...formData,
+        video_url: formData.video_url.trim() || null,
+      };
+
       if (editingNoticia) {
-        await api.put(`/noticias/${editingNoticia.id}`, formData);
+        await api.put(`/noticias/${editingNoticia.id}`, payload);
       } else {
-        await api.post("/noticias", formData);
+        await api.post("/noticias", payload);
       }
       fetchData();
       closeModal();
@@ -108,6 +129,7 @@ export default function Noticias() {
         contenido: noticia.contenido,
         pais_id: noticia.pais_id,
         imagen_principal_url: noticia.imagen_principal_url || "",
+        video_url: noticia.video_url || "",
         estado: noticia.estado
       });
     } else {
@@ -118,6 +140,7 @@ export default function Noticias() {
         contenido: "",
         pais_id: paises[0]?.id || 1,
         imagen_principal_url: "",
+        video_url: "",
         estado: "borrador"
       });
     }
@@ -142,22 +165,16 @@ export default function Noticias() {
     searchTerm || filtroEstado !== "todos" || filtroPais !== "todos" ||
     filtroFechaDesde || filtroFechaHasta;
 
-  // Aplicar todos los filtros
   const filteredData = data.filter(item => {
-    // Búsqueda por texto
     const matchTexto =
       item.titulo?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       item.resumen?.toLowerCase().includes(searchTerm.toLowerCase()) ||
       item.contenido?.toLowerCase().includes(searchTerm.toLowerCase());
 
-    // Filtro por estado
     const matchEstado = filtroEstado === "todos" || item.estado === filtroEstado;
-
-    // Filtro por país
     const matchPais =
       filtroPais === "todos" || String(item.pais_id) === String(filtroPais);
 
-    // Filtro por fecha (created_at o fecha_publicacion)
     const fechaItem = new Date(item.fecha_publicacion || item.created_at);
     const matchDesde = !filtroFechaDesde || fechaItem >= new Date(filtroFechaDesde);
     const matchHasta = !filtroFechaHasta || fechaItem <= new Date(filtroFechaHasta + "T23:59:59");
@@ -181,12 +198,8 @@ export default function Noticias() {
   };
 
   const getEstadoTexto = (estado) => {
-    const textos = {
-      borrador: "Borrador",
-      publicado: "Publicado",
-      despublicado: "Despublicado"
-    };
-    return textos[estado] || estado;
+    const t = { borrador: "Borrador", publicado: "Publicado", despublicado: "Despublicado" };
+    return t[estado] || estado;
   };
 
   const getPaisNombre = (paisId) => {
@@ -221,7 +234,6 @@ export default function Noticias() {
         {/* Barra de herramientas */}
         <div className="bg-white rounded-xl shadow-sm border p-4 mb-6">
 
-          {/* Fila principal */}
           <div className="flex gap-3 items-center">
             <div className="flex-1 relative">
               <FiSearch className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" />
@@ -229,15 +241,11 @@ export default function Noticias() {
                 type="text"
                 placeholder="Buscar por título, resumen o contenido..."
                 value={searchTerm}
-                onChange={(e) => {
-                  setSearchTerm(e.target.value);
-                  setCurrentPage(1);
-                }}
+                onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
                 className="w-full pl-10 pr-4 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
               />
             </div>
 
-            {/* Toggle filtros avanzados */}
             <button
               onClick={() => setMostrarFiltros(!mostrarFiltros)}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg border transition ${hayFiltrosActivos && !searchTerm
@@ -263,11 +271,8 @@ export default function Noticias() {
             </button>
           </div>
 
-          {/* Panel de filtros avanzados */}
           {mostrarFiltros && (
             <div className="mt-4 pt-4 border-t grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-
-              {/* Filtro Estado */}
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">Estado</label>
                 <select
@@ -285,7 +290,6 @@ export default function Noticias() {
                 </select>
               </div>
 
-              {/* Filtro País */}
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">
                   <FiGlobe className="inline mr-1" size={11} /> País
@@ -302,7 +306,6 @@ export default function Noticias() {
                 </select>
               </div>
 
-              {/* Filtro Fecha Desde */}
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">
                   <FiCalendar className="inline mr-1" size={11} /> Desde
@@ -315,7 +318,6 @@ export default function Noticias() {
                 />
               </div>
 
-              {/* Filtro Fecha Hasta */}
               <div>
                 <label className="block text-xs font-medium text-gray-500 mb-1">
                   <FiCalendar className="inline mr-1" size={11} /> Hasta
@@ -328,7 +330,6 @@ export default function Noticias() {
                 />
               </div>
 
-              {/* Limpiar filtros */}
               {hayFiltrosActivos && (
                 <div className="sm:col-span-2 lg:col-span-4 flex justify-end">
                   <button
@@ -342,7 +343,6 @@ export default function Noticias() {
             </div>
           )}
 
-          {/* Resumen de resultados */}
           {hayFiltrosActivos && (
             <div className="mt-3 text-sm text-gray-500">
               Mostrando <strong>{filteredData.length}</strong> de <strong>{data.length}</strong> noticias
@@ -358,6 +358,7 @@ export default function Noticias() {
                 <th className="px-6 py-3 text-left text-sm font-semibold text-gray-600">Título</th>
                 <th className="px-6 py-3 text-left text-sm font-semibold text-gray-600">Resumen</th>
                 <th className="px-6 py-3 text-left text-sm font-semibold text-gray-600">País</th>
+                <th className="px-6 py-3 text-left text-sm font-semibold text-gray-600">Multimedia</th>
                 <th className="px-6 py-3 text-left text-sm font-semibold text-gray-600">Estado</th>
                 <th className="px-6 py-3 text-left text-sm font-semibold text-gray-600">Acciones</th>
               </tr>
@@ -365,7 +366,7 @@ export default function Noticias() {
             <tbody className="divide-y divide-gray-100">
               {paginatedData.length === 0 ? (
                 <tr>
-                  <td colSpan="5" className="px-6 py-16 text-center text-gray-500">
+                  <td colSpan="6" className="px-6 py-16 text-center text-gray-500">
                     {hayFiltrosActivos
                       ? "No hay noticias que coincidan con los filtros aplicados"
                       : "No hay noticias para mostrar"}
@@ -388,31 +389,31 @@ export default function Noticias() {
                       <span className="text-sm text-gray-600">{getPaisNombre(noticia.pais_id)}</span>
                     </td>
                     <td className="px-6 py-4">
+                      {noticia.video_url ? (
+                        <span
+                          className="inline-flex items-center gap-1 text-red-600 text-xs font-medium"
+                          title={noticia.video_url}
+                        >
+                          <FiYoutube size={14} /> Video
+                        </span>
+                      ) : (
+                        <span className="text-xs text-gray-400">—</span>
+                      )}
+                    </td>
+                    <td className="px-6 py-4">
                       <span className={`px-2 py-1 rounded-full text-xs font-medium ${getEstadoColor(noticia.estado)}`}>
                         {getEstadoTexto(noticia.estado)}
                       </span>
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex gap-2">
-                        <button
-                          onClick={() => openModal(noticia)}
-                          className="p-1 text-blue-600 hover:bg-blue-50 rounded transition"
-                          title="Editar"
-                        >
+                        <button onClick={() => openModal(noticia)} className="p-1 text-blue-600 hover:bg-blue-50 rounded transition" title="Editar">
                           <FiEdit2 size={18} />
                         </button>
-                        <button
-                          onClick={() => handleToggleEstado(noticia.id, noticia.estado)}
-                          className="p-1 text-green-600 hover:bg-green-50 rounded transition"
-                          title={noticia.estado === "publicado" ? "Despublicar" : "Publicar"}
-                        >
+                        <button onClick={() => handleToggleEstado(noticia.id, noticia.estado)} className="p-1 text-green-600 hover:bg-green-50 rounded transition" title={noticia.estado === "publicado" ? "Despublicar" : "Publicar"}>
                           {noticia.estado === "publicado" ? <FiEyeOff size={18} /> : <FiEye size={18} />}
                         </button>
-                        <button
-                          onClick={() => handleDelete(noticia.id)}
-                          className="p-1 text-red-600 hover:bg-red-50 rounded transition"
-                          title="Eliminar"
-                        >
+                        <button onClick={() => handleDelete(noticia.id)} className="p-1 text-red-600 hover:bg-red-50 rounded transition" title="Eliminar">
                           <FiTrash2 size={18} />
                         </button>
                       </div>
@@ -440,8 +441,7 @@ export default function Noticias() {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Título</label>
                   <input
-                    type="text"
-                    required
+                    type="text" required
                     value={formData.titulo}
                     onChange={(e) => setFormData({ ...formData, titulo: e.target.value })}
                     className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
@@ -450,8 +450,7 @@ export default function Noticias() {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Resumen</label>
                   <textarea
-                    required
-                    rows="2"
+                    required rows="2"
                     value={formData.resumen}
                     onChange={(e) => setFormData({ ...formData, resumen: e.target.value })}
                     className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
@@ -460,8 +459,7 @@ export default function Noticias() {
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Contenido</label>
                   <textarea
-                    required
-                    rows="5"
+                    required rows="5"
                     value={formData.contenido}
                     onChange={(e) => setFormData({ ...formData, contenido: e.target.value })}
                     className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
@@ -486,8 +484,37 @@ export default function Noticias() {
                     value={formData.imagen_principal_url}
                     onChange={(e) => setFormData({ ...formData, imagen_principal_url: e.target.value })}
                     className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500"
+                    placeholder="https://..."
                   />
                 </div>
+
+                {/* 🎬 NUEVO CAMPO: URL de video de YouTube (opcional) */}
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1 flex items-center gap-2">
+                    <FiVideo className="text-red-500" />
+                    Video de YouTube
+                    <span className="text-xs text-gray-400 font-normal">(opcional)</span>
+                  </label>
+                  <input
+                    type="url"
+                    value={formData.video_url}
+                    onChange={(e) => setFormData({ ...formData, video_url: e.target.value })}
+                    className={`w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-blue-500 ${formData.video_url && !esUrlYoutubeValida(formData.video_url)
+                      ? "border-red-300 bg-red-50"
+                      : ""
+                      }`}
+                    placeholder="https://youtu.be/abc123 o https://youtube.com/watch?v=abc123"
+                  />
+                  <p className="text-xs text-gray-500 mt-1">
+                    Si añades un video, se reproducirá automáticamente al abrir la noticia.
+                  </p>
+                  {formData.video_url && !esUrlYoutubeValida(formData.video_url) && (
+                    <p className="text-xs text-red-600 mt-1">
+                      ⚠ La URL no parece ser de YouTube
+                    </p>
+                  )}
+                </div>
+
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Estado</label>
                   <select
@@ -501,17 +528,10 @@ export default function Noticias() {
                   </select>
                 </div>
                 <div className="flex gap-3 pt-4">
-                  <button
-                    type="submit"
-                    className="flex-1 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition"
-                  >
+                  <button type="submit" className="flex-1 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition">
                     <FiSave className="inline mr-2" /> Guardar
                   </button>
-                  <button
-                    type="button"
-                    onClick={closeModal}
-                    className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition"
-                  >
+                  <button type="button" onClick={closeModal} className="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg hover:bg-gray-300 transition">
                     Cancelar
                   </button>
                 </div>
@@ -527,21 +547,13 @@ export default function Noticias() {
               Mostrando {paginatedData.length} de {filteredData.length} noticias
             </div>
             <div className="flex gap-2">
-              <button
-                onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                disabled={currentPage === 1}
-                className="px-3 py-1 border rounded disabled:opacity-50 hover:bg-gray-50"
-              >
+              <button onClick={() => setCurrentPage(p => Math.max(1, p - 1))} disabled={currentPage === 1} className="px-3 py-1 border rounded disabled:opacity-50 hover:bg-gray-50">
                 <FiChevronLeft />
               </button>
               <span className="px-3 py-1 text-sm">
                 Página {currentPage} de {totalPages}
               </span>
-              <button
-                onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                disabled={currentPage === totalPages}
-                className="px-3 py-1 border rounded disabled:opacity-50 hover:bg-gray-50"
-              >
+              <button onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))} disabled={currentPage === totalPages} className="px-3 py-1 border rounded disabled:opacity-50 hover:bg-gray-50">
                 <FiChevronRight />
               </button>
             </div>
